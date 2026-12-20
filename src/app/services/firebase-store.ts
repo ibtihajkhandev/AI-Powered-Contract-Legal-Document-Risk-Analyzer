@@ -27,7 +27,7 @@ import {
   type Firestore,
 } from 'firebase/firestore';
 import { Api } from './api';
-import firebaseConfig from '../../../firebase-applet-config.json';
+import firebaseConfig from '../../../firebase-config.json';
 import type {
   AnalyzeApiResponse,
   ContractRecord,
@@ -139,7 +139,11 @@ export class FirebaseStore {
   private initialize(): void {
     try {
       this.app = getApps().length ? getApp() : initializeApp(firebaseConfig);
-      this.db = getFirestore(this.app, firebaseConfig.firestoreDatabaseId);
+      const dbId = (firebaseConfig.firestoreDatabaseId ?? '').trim();
+      this.db =
+        dbId && dbId !== '(default)'
+          ? getFirestore(this.app, dbId)
+          : getFirestore(this.app);
       this.auth = getAuth(this.app);
       this.googleProvider = new GoogleAuthProvider();
       this.googleProvider.setCustomParameters({ prompt: 'select_account' });
@@ -272,6 +276,9 @@ export class FirebaseStore {
       } else if (code === 'auth/unauthorized-domain') {
         message =
           'This domain is not authorized in Firebase Authentication. Add this app domain under Authentication > Settings > Authorized domains in the Firebase console.';
+      } else if (code === 'auth/configuration-not-found') {
+        message =
+          'Firebase Authentication is not enabled yet for this project. Open Firebase Console > Authentication > Get Started, enable the Google sign-in provider, and add this domain under Authorized domains.';
       } else {
         message =
           err instanceof Error ? err.message : 'Unable to sign in with Google.';
@@ -498,6 +505,7 @@ export class FirebaseStore {
     if (!this.db) return;
     const path = `users/${firebaseUser.uid}`;
     const ref = doc(this.db, 'users', firebaseUser.uid);
+    let op = OperationType.GET;
 
     try {
       const snap = await getDoc(ref);
@@ -509,6 +517,7 @@ export class FirebaseStore {
       const photoURL = firebaseUser.photoURL ? clampString(firebaseUser.photoURL, 500) : '';
 
       if (!snap.exists()) {
+        op = OperationType.CREATE;
         const newProfile = {
           uid: firebaseUser.uid,
           displayName,
@@ -527,6 +536,7 @@ export class FirebaseStore {
           role: 'user',
         });
       } else {
+        op = OperationType.UPDATE;
         const existing = snap.data() as UserProfile;
         await updateDoc(ref, {
           displayName,
@@ -542,7 +552,7 @@ export class FirebaseStore {
         });
       }
     } catch (error) {
-      this.handleFirestoreError(error, OperationType.WRITE, path);
+      this.handleFirestoreError(error, op, path);
     }
   }
 
@@ -633,11 +643,11 @@ export class FirebaseStore {
     if (!this.db || !this.isAdmin()) {
       throw new Error('Access denied. Admin role required.');
     }
+    let failedPath = 'admin_stats:users';
     try {
-      const [usersSnap, contractsSnap] = await Promise.all([
-        getDocs(query(collection(this.db, 'users'), limit(100))),
-        getDocs(query(collection(this.db, 'contracts'), limit(100))),
-      ]);
+      const usersSnap = await getDocs(query(collection(this.db, 'users'), limit(100)));
+      failedPath = 'admin_stats:contracts';
+      const contractsSnap = await getDocs(query(collection(this.db, 'contracts'), limit(100)));
       const users = usersSnap.docs.map((d) => d.data() as UserProfile);
       const contracts = contractsSnap.docs.map((d) => d.data() as ContractRecord);
       contracts.sort((a, b) => (b.uploadDate || '').localeCompare(a.uploadDate || ''));
@@ -648,7 +658,7 @@ export class FirebaseStore {
         contracts,
       };
     } catch (error) {
-      this.handleFirestoreError(error, OperationType.LIST, 'admin_stats');
+      this.handleFirestoreError(error, OperationType.LIST, failedPath);
     }
   }
 }

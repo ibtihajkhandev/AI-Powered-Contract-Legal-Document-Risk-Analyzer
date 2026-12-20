@@ -138,7 +138,7 @@ PORT=3000
 1. Create a project in the [Firebase Console](https://console.firebase.google.com/).
 2. Enable **Authentication → Sign-in method → Google**.
 3. Create a **Cloud Firestore** database.
-4. Update `firebase-applet-config.json` with your Firebase web app config (`projectId`, `appId`, `apiKey`, `authDomain`, `firestoreDatabaseId`, `storageBucket`, `messagingSenderId`).
+4. Update `firebase-config.json` with your Firebase web app config (`projectId`, `appId`, `apiKey`, `authDomain`, `firestoreDatabaseId`, `storageBucket`, `messagingSenderId`).
 5. Under **Authentication → Settings → Authorized domains**, add `localhost` and your deployed production domain (for example, `your-app.vercel.app`).
 6. Deploy the security rules:
    ```bash
@@ -195,7 +195,7 @@ npm start                     # Start production Express + Angular SSR server
 ## Security & Privacy
 
 - **Server-Side API Key:** All Gemini API calls run exclusively inside the Express backend using `process.env.GEMINI_API_KEY`; the key is never sent to the browser.
-- **Git Protection (`.gitignore`):** `.env`, private keys, Firebase service-account JSONs, emulator logs, `node_modules/`, and build artifacts are excluded from version control. *(Note: `firebase-applet-config.json` contains only public Firebase web client identifiers, not a private secret key.)*
+- **Git Protection (`.gitignore`):** `.env`, private keys, Firebase service-account JSONs, emulator logs, `node_modules/`, and build artifacts are excluded from version control. *(Note: `firebase-config.json` contains only public Firebase web client identifiers, not a private secret key.)*
 - **Strict Firestore Rules (`firestore.rules`):** Global default-deny fallback, owner-only contract access, verified-email requirement for writes, bounded string/array validation, immutable IDs/ownership/timestamps, and UID-based admin checks.
 - **Input & Response Hardening:** Upload size limit (20 MB), sanitized download filenames, bounded search payloads, and `X-Content-Type-Options: nosniff` on API routes.
 - Before deploying broadly, always review and tailor `firestore.rules` (and replace any hardcoded UIDs with `/admins/{uid}` documents in your own Firebase project).

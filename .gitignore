@@ -28,10 +28,10 @@ firestore-debug.log*
 ui-debug.log*
 pubsub-debug.log*
 
-# Note: firebase-applet-config.json only holds public Firebase web client config
+# Note: firebase-config.json only holds public Firebase web client config
 # (not a private secret key) and is required by the frontend to build.
 # Uncomment below only if you prefer keeping it out of a public repo:
-# firebase-applet-config.json
+# firebase-config.json
 
 # Angular & production build output
 /dist

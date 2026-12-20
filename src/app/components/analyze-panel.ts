@@ -33,7 +33,7 @@ import { FirebaseStore } from '../services/firebase-store';
           <input
             id="contract-file-input"
             type="file"
-            accept=".pdf,.docx,.txt"
+            accept=".pdf,.docx,.txt,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain"
             class="sr-only"
             (change)="onFileSelected($event)"
           />

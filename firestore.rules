@@ -1,0 +1,185 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        request.auth.uid == 'i5IayhtNFfNCErmM6slBGt4JYem1' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isBoundedString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isOptionalBoundedString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isBoundedStringList(val, maxItems) {
+      return val is list && val.size() <= maxItems && (val.size() == 0 || val[0] is string);
+    }
+
+    function isBoundedMapList(val, maxItems) {
+      return val is list && val.size() <= maxItems && (val.size() == 0 || val[0] is map);
+    }
+
+    // --- Validation Blueprints ---
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'role', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'photoURL', 'role', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && isBoundedString(data.displayName, 1, 100)
+        && isOptionalBoundedString(data, 'email', 254)
+        && isOptionalBoundedString(data, 'photoURL', 500)
+        && (data.role == 'user' || data.role == 'admin')
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidContract(data) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'filename', 'uploadedBy', 'uploadDate',
+          'contractType', 'partiesInvolved', 'effectiveDate', 'expiryDate',
+          'paymentTerms', 'renewalClause', 'confidentialityClause',
+          'terminationClause', 'responsibilities', 'risks', 'riskScore',
+          'executiveSummary', 'keyObligations', 'importantDates',
+          'importantClauses', 'recommendedActions', 'rawText', 'chunkCount',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'filename', 'uploadedBy', 'uploadDate',
+          'contractType', 'partiesInvolved', 'effectiveDate', 'expiryDate',
+          'paymentTerms', 'renewalClause', 'confidentialityClause',
+          'terminationClause', 'responsibilities', 'risks', 'riskScore',
+          'executiveSummary', 'keyObligations', 'importantDates',
+          'importantClauses', 'recommendedActions', 'rawText', 'chunkCount',
+          'createdAt', 'updatedAt'
+        ])
+        && data.id is string && data.id.size() >= 1 && data.id.size() <= 64 && data.id.matches('^[a-zA-Z0-9_\\-]+$')
+        && isValidId(data.ownerId)
+        && isBoundedString(data.filename, 1, 200)
+        && isBoundedString(data.uploadedBy, 1, 100)
+        && isBoundedString(data.uploadDate, 1, 40)
+        && isBoundedString(data.contractType, 0, 120)
+        && isBoundedStringList(data.partiesInvolved, 20)
+        && isBoundedString(data.effectiveDate, 0, 100)
+        && isBoundedString(data.expiryDate, 0, 100)
+        && isBoundedString(data.paymentTerms, 0, 1000)
+        && isBoundedString(data.renewalClause, 0, 1000)
+        && isBoundedString(data.confidentialityClause, 0, 1000)
+        && isBoundedString(data.terminationClause, 0, 1000)
+        && isBoundedStringList(data.responsibilities, 30)
+        && isBoundedMapList(data.risks, 30)
+        && (data.riskScore is number && data.riskScore >= 0 && data.riskScore <= 100)
+        && isBoundedString(data.executiveSummary, 0, 2000)
+        && isBoundedStringList(data.keyObligations, 30)
+        && isBoundedStringList(data.importantDates, 30)
+        && isBoundedStringList(data.importantClauses, 30)
+        && isBoundedStringList(data.recommendedActions, 30)
+        && isBoundedString(data.rawText, 0, 15000)
+        && (data.chunkCount is int && data.chunkCount >= 0 && data.chunkCount <= 500)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Collection: /admins (server/console-managed only) ---
+    match /admins/{adminUid} {
+      allow read, write: if false;
+    }
+
+    // --- Collection: /users ---
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isVerified()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().role == 'user'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerified()
+        && isValidId(userId)
+        && isValidUserProfile(incoming())
+        && (isOwner(userId) || isAdmin())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isOwner(userId)
+            && incoming().role == existing().role
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'photoURL', 'updatedAt']))
+          || (isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'photoURL', 'role', 'updatedAt']))
+        );
+
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    // --- Collection: /contracts ---
+    match /contracts/{contractId} {
+      allow get: if isSignedIn()
+        && isValidId(contractId)
+        && (existing().ownerId == request.auth.uid || isAdmin());
+
+      allow list: if isSignedIn()
+        && (resource.data.ownerId == request.auth.uid || isAdmin());
+
+      allow create: if isVerified()
+        && isValidId(contractId)
+        && isValidContract(incoming())
+        && incoming().id == contractId
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerified()
+        && isValidId(contractId)
+        && isValidContract(incoming())
+        && (existing().ownerId == request.auth.uid || isAdmin())
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['filename', 'updatedAt']);
+
+      allow delete: if isVerified()
+        && isValidId(contractId)
+        && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+  }
+}

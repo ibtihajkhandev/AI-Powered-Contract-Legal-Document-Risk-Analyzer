@@ -1,0 +1,52 @@
+{
+  "name": "contract-reply-studio",
+  "version": "1.0.0",
+  "description": "Personal AI Contract & Legal Document Risk Analyzer built with Angular 21, Express, Firebase, and Google Gemini.",
+  "type": "module",
+  "scripts": {
+    "dev": "ng serve --host 0.0.0.0 --port 3000",
+    "build": "ng build",
+    "start": "node dist/contract-reply-studio/server/server.mjs",
+    "lint": "tsc --noEmit -p tsconfig.app.json"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "dependencies": {
+    "@angular/build": "21.2.34",
+    "@angular/cdk": "21.2.14",
+    "@angular/cli": "21.2.34",
+    "@angular/common": "21.2.28",
+    "@angular/compiler": "21.2.28",
+    "@angular/compiler-cli": "21.2.28",
+    "@angular/core": "21.2.28",
+    "@angular/forms": "21.2.28",
+    "@angular/material": "21.2.14",
+    "@angular/platform-browser": "21.2.28",
+    "@angular/platform-server": "21.2.28",
+    "@angular/router": "21.2.28",
+    "@angular/ssr": "21.2.34",
+    "@firebase/eslint-plugin-security-rules": "0.0.2",
+    "@google/genai": "^3.12.0",
+    "@tailwindcss/postcss": "4.3.5",
+    "@types/express": "^5.0.6",
+    "@types/multer": "^2.3.0",
+    "@types/node": "^26.6.12",
+    "@types/pdfkit": "^0.17.7",
+    "docx": "^9.18.0",
+    "eslint": "9.39.5",
+    "express": "^5.3.0",
+    "firebase": "11.10.0",
+    "mammoth": "^1.13.1",
+    "multer": "^2.5.0",
+    "pdfkit": "^0.21.0",
+    "postcss": "8.5.6",
+    "rxjs": "7.8.2",
+    "tailwindcss": "4.3.5",
+    "tslib": "2.8.1",
+    "tsx": "^4.23.16",
+    "typescript": "5.9.3",
+    "unpdf": "^3.1.0"
+  },
+  "devDependencies": {}
+}

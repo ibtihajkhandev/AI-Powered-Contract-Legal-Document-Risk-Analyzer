@@ -1,0 +1,192 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Authenticated user account profile and private contact details.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 254
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "role": {
+          "type": "string",
+          "enum": ["user", "admin"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "role", "createdAt", "updatedAt"]
+    },
+    "ContractRecord": {
+      "title": "Contract Record",
+      "description": "Analyzed legal document with structured extraction, risks, and summary.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "filename": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "uploadedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "uploadDate": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "contractType": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "partiesInvolved": {
+          "type": "array",
+          "description": "Bounded list of up to 20 party names."
+        },
+        "effectiveDate": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "expiryDate": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "paymentTerms": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "renewalClause": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "confidentialityClause": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "terminationClause": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "responsibilities": {
+          "type": "array",
+          "description": "Bounded list of up to 30 responsibilities."
+        },
+        "risks": {
+          "type": "array",
+          "description": "Bounded list of up to 30 risk objects."
+        },
+        "riskScore": {
+          "type": "number",
+          "description": "Weighted overall risk score between 0 and 100."
+        },
+        "executiveSummary": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "keyObligations": {
+          "type": "array",
+          "description": "Bounded list of up to 30 obligations."
+        },
+        "importantDates": {
+          "type": "array",
+          "description": "Bounded list of up to 30 important dates."
+        },
+        "importantClauses": {
+          "type": "array",
+          "description": "Bounded list of up to 30 important clauses."
+        },
+        "recommendedActions": {
+          "type": "array",
+          "description": "Bounded list of up to 30 recommended actions."
+        },
+        "rawText": {
+          "type": "string",
+          "maxLength": 15000
+        },
+        "chunkCount": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "filename",
+        "uploadedBy",
+        "uploadDate",
+        "contractType",
+        "partiesInvolved",
+        "effectiveDate",
+        "expiryDate",
+        "paymentTerms",
+        "renewalClause",
+        "confidentialityClause",
+        "terminationClause",
+        "responsibilities",
+        "risks",
+        "riskScore",
+        "executiveSummary",
+        "keyObligations",
+        "importantDates",
+        "importantClauses",
+        "recommendedActions",
+        "rawText",
+        "chunkCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Authenticated user profile documents with owner/admin restricted reads."
+    },
+    "/contracts/{contractId}": {
+      "schema": { "$ref": "#/entities/ContractRecord" },
+      "description": "Analyzed legal contract records scoped by ownerId."
+    }
+  }
+}

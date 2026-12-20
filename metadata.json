@@ -1,0 +1,8 @@
+{
+  "name": "AI Contract Risk Analyzer",
+  "description": "AI-powered contract and legal document risk analyzer with structured clause extraction, risk scoring, executive summarization, semantic search (RAG), and PDF/DOCX report export powered by Google Gemini.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

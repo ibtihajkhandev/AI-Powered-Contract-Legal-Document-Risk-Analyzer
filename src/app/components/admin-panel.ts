@@ -11,14 +11,14 @@ import type { ContractRecord, UserProfile } from '../../types';
     <div class="space-y-6">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2 class="text-lg font-bold text-[#0F172A]">Admin Overview</h2>
-          <p class="text-sm text-[#475569]">Firestore user accounts and system-wide processing logs.</p>
+          <h2 class="text-lg font-bold text-[var(--text-primary)]">Admin Overview</h2>
+          <p class="text-sm text-[var(--text-secondary)]">Firestore user accounts and system-wide processing logs.</p>
         </div>
         <button
           type="button"
           (click)="load()"
           [disabled]="loading()"
-          class="inline-flex items-center gap-1.5 rounded-lg border border-[#D1D5DB] bg-white hover:bg-[#F8FAFC] px-3 py-1.5 text-xs font-medium text-[#0F172A] cursor-pointer whitespace-nowrap shrink-0"
+          class="theme-btn-secondary inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium cursor-pointer whitespace-nowrap shrink-0"
         >
           <mat-icon>refresh</mat-icon>
           <span>{{ loading() ? 'Loading...' : 'Load Stats' }}</span>
@@ -26,39 +26,39 @@ import type { ContractRecord, UserProfile } from '../../types';
       </div>
 
       @if (!store.isAdmin()) {
-        <div class="bg-white border border-[#E5E7EB] rounded-xl p-6 text-sm text-[#B91C1C]">
+        <div class="theme-card p-6 text-sm text-[var(--risk-high)]">
           Access denied. Admin role is required to view system-wide Firestore statistics.
         </div>
       } @else {
         @if (errorMessage()) {
-          <p class="text-sm rounded-lg px-3 py-2 bg-[#FEF2F2] text-[#B91C1C]">{{ errorMessage() }}</p>
+          <p class="text-sm rounded-lg px-3 py-2 bg-[var(--risk-high-soft)] text-[var(--risk-high)]">{{ errorMessage() }}</p>
         }
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div class="bg-white border border-[#E5E7EB] rounded-xl p-5">
-            <div class="text-xs font-medium text-[#64748B]">Registered Users</div>
-            <div class="text-2xl font-bold font-mono-num text-[#0F172A] mt-1">{{ totalUsers() }}</div>
+          <div class="theme-card p-5">
+            <div class="text-xs font-medium text-[var(--text-muted)]">Registered Users</div>
+            <div class="text-2xl font-bold font-mono-num text-[var(--text-primary)] mt-1">{{ totalUsers() }}</div>
           </div>
-          <div class="bg-white border border-[#E5E7EB] rounded-xl p-5">
-            <div class="text-xs font-medium text-[#64748B]">Processed Contracts</div>
-            <div class="text-2xl font-bold font-mono-num text-[#0F172A] mt-1">{{ totalContracts() }}</div>
+          <div class="theme-card p-5">
+            <div class="text-xs font-medium text-[var(--text-muted)]">Processed Contracts</div>
+            <div class="text-2xl font-bold font-mono-num text-[var(--text-primary)] mt-1">{{ totalContracts() }}</div>
           </div>
         </div>
 
         @if (users().length > 0) {
-          <div class="bg-white border border-[#E5E7EB] rounded-xl p-6">
-            <h3 class="text-base font-bold text-[#0F172A] mb-3">Registered Users</h3>
-            <div class="divide-y divide-[#E5E7EB]">
+          <div class="theme-card p-6">
+            <h3 class="text-base font-bold text-[var(--text-primary)] mb-3">Registered Users</h3>
+            <div class="divide-y divide-[var(--border)]">
               @for (u of users(); track u.uid) {
                 <div class="py-2.5 flex flex-wrap items-center justify-between gap-2 text-sm">
                   <div>
-                    <span class="font-medium text-[#0F172A]">{{ u.displayName }}</span>
+                    <span class="font-medium text-[var(--text-primary)]">{{ u.displayName }}</span>
                     @if (u.email) {
-                      <span class="text-[#94A3B8] mx-1.5" aria-hidden="true">·</span>
-                      <span class="text-[#475569]">{{ u.email }}</span>
+                      <span class="text-[var(--divider-dot)] mx-1.5" aria-hidden="true">·</span>
+                      <span class="text-[var(--text-secondary)]">{{ u.email }}</span>
                     }
                   </div>
-                  <span class="text-xs font-mono-num text-[#64748B]">{{ u.role }}</span>
+                  <span class="text-xs font-mono-num text-[var(--text-muted)]">{{ u.role }}</span>
                 </div>
               }
             </div>
@@ -66,17 +66,17 @@ import type { ContractRecord, UserProfile } from '../../types';
         }
 
         @if (contracts().length > 0) {
-          <div class="bg-white border border-[#E5E7EB] rounded-xl p-6">
-            <h3 class="text-base font-bold text-[#0F172A] mb-3">Processing Log</h3>
-            <div class="divide-y divide-[#E5E7EB]">
+          <div class="theme-card p-6">
+            <h3 class="text-base font-bold text-[var(--text-primary)] mb-3">Processing Log</h3>
+            <div class="divide-y divide-[var(--border)]">
               @for (c of contracts(); track c.id) {
                 <div class="py-2.5 flex flex-wrap items-center justify-between gap-2 text-sm">
                   <div>
-                    <span class="font-medium text-[#0F172A]">{{ c.filename }}</span>
-                    <span class="text-[#94A3B8] mx-1.5" aria-hidden="true">·</span>
-                    <span class="text-[#64748B]">{{ c.uploadedBy }}</span>
+                    <span class="font-medium text-[var(--text-primary)]">{{ c.filename }}</span>
+                    <span class="text-[var(--divider-dot)] mx-1.5" aria-hidden="true">·</span>
+                    <span class="text-[var(--text-muted)]">{{ c.uploadedBy }}</span>
                   </div>
-                  <span class="text-xs font-mono-num text-[#64748B]">
+                  <span class="text-xs font-mono-num text-[var(--text-muted)]">
                     {{ c.uploadDate }} · Risk {{ c.riskScore }}/100
                   </span>
                 </div>

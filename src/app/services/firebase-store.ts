@@ -3,10 +3,15 @@ import { isPlatformBrowser } from '@angular/common';
 import { getApp, getApps, initializeApp, type FirebaseApp } from 'firebase/app';
 import {
   GoogleAuthProvider,
+  createUserWithEmailAndPassword,
   getAuth,
   onAuthStateChanged,
+  sendEmailVerification,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
+  updateProfile,
   type Auth,
   type User,
 } from 'firebase/auth';
@@ -85,12 +90,16 @@ export class FirebaseStore {
   private auth: Auth | null = null;
   private db: Firestore | null = null;
   private googleProvider: GoogleAuthProvider | null = null;
+  private pendingDisplayName: string | null = null;
+  private profileSyncInFlight: Promise<void> | null = null;
 
   readonly user = signal<User | null>(null);
   readonly profile = signal<UserProfile | null>(null);
   readonly authReady = signal<boolean>(false);
   readonly signingIn = signal<boolean>(false);
   readonly authError = signal<string | null>(null);
+  readonly authNotice = signal<string | null>(null);
+  readonly verificationSending = signal<boolean>(false);
   readonly contracts = signal<ContractRecord[]>([]);
   readonly loadingContracts = signal<boolean>(false);
   readonly accessMode = signal<'user' | 'admin'>('user');
@@ -118,6 +127,10 @@ export class FirebaseStore {
   readonly reportError = signal<boolean>(false);
 
   readonly isAuthenticated = computed(() => this.user() !== null);
+  readonly needsEmailVerification = computed(() => {
+    const u = this.user();
+    return Boolean(u && !u.emailVerified);
+  });
   readonly isAdmin = computed(() => {
     const u = this.user();
     const p = this.profile();
@@ -170,28 +183,32 @@ export class FirebaseStore {
       async (firebaseUser) => {
         clearTimeout(readyTimer);
         this.user.set(firebaseUser);
-        this.authError.set(null);
+        this.signingIn.set(false);
+        this.authReady.set(true);
 
         if (firebaseUser) {
+          this.authError.set(null);
           try {
-            await this.ensureUserProfile(firebaseUser);
-            await this.loadContracts();
+            await this.ensureUserProfile(firebaseUser, this.pendingDisplayName ?? undefined);
+            this.pendingDisplayName = null;
+            if (firebaseUser.emailVerified) {
+              await this.loadContracts();
+            }
             if (this.accessMode() === 'admin' && !this.isAdmin()) {
               this.accessMode.set('user');
               this.authError.set(
-                'This Google account does not have Admin Access. Signed in with User Access instead.'
+                'This account does not have Admin Access. Signed in with User Access instead.'
               );
             }
           } catch (err) {
             console.error('Failed to sync signed-in user data:', err);
           }
         } else {
+          this.pendingDisplayName = null;
           this.profile.set(null);
           this.contracts.set([]);
           this.clearAnalysisState();
         }
-
-        this.authReady.set(true);
       },
       (err) => {
         clearTimeout(readyTimer);
@@ -245,6 +262,48 @@ export class FirebaseStore {
     throw new Error(JSON.stringify(errInfo));
   }
 
+  private mapAuthError(err: unknown, fallback: string): string {
+    const code =
+      typeof err === 'object' && err !== null && 'code' in err
+        ? String((err as { code?: unknown }).code ?? '')
+        : '';
+    switch (code) {
+      case 'auth/popup-closed-by-user':
+        return 'Sign-in popup was closed before completing login. Please try again, allow popups, or open this app in a new browser tab.';
+      case 'auth/popup-blocked':
+        return 'Your browser blocked the sign-in popup. Please allow popups for this site or open the app in a new browser tab and try again.';
+      case 'auth/cancelled-popup-request':
+        return 'Another sign-in popup was already open. Please wait a moment and click Sign in once.';
+      case 'auth/unauthorized-domain':
+        return 'This domain is not authorized in Firebase Authentication. Add this app domain under Authentication > Settings > Authorized domains in the Firebase console.';
+      case 'auth/configuration-not-found':
+        return 'Firebase Authentication is not enabled yet for this project. Open Firebase Console > Authentication > Get Started, enable your sign-in providers, and add this domain under Authorized domains.';
+      case 'auth/operation-not-allowed':
+        return 'Email/Password sign-in is not enabled yet in Firebase Console. Enable it under Authentication > Sign-in method > Email/Password.';
+      case 'auth/invalid-credential':
+      case 'auth/wrong-password':
+      case 'auth/user-not-found':
+        return 'Invalid email or password. Double-check your details or use Forgot password to reset it.';
+      case 'auth/invalid-email':
+        return 'Please enter a valid email address.';
+      case 'auth/email-already-in-use':
+        return 'An account already exists with this email. Try signing in or reset your password.';
+      case 'auth/weak-password':
+        return 'Password is too weak. Please choose at least 6 characters.';
+      case 'auth/too-many-requests':
+        return 'Too many attempts. Please wait a few minutes and try again.';
+      case 'auth/network-request-failed':
+        return 'Network error. Please check your internet connection and try again.';
+      default:
+        return err instanceof Error ? err.message : fallback;
+    }
+  }
+
+  clearAuthMessages(): void {
+    this.authError.set(null);
+    this.authNotice.set(null);
+  }
+
   async signInWithGoogle(mode: 'user' | 'admin' = 'user'): Promise<void> {
     if (!this.auth || !this.googleProvider) {
       this.authError.set('Firebase Authentication is not initialized. Please refresh the page.');
@@ -253,46 +312,183 @@ export class FirebaseStore {
     if (this.signingIn()) {
       return;
     }
-    this.authError.set(null);
+    this.clearAuthMessages();
     this.accessMode.set(mode);
     this.signingIn.set(true);
     try {
       await signInWithPopup(this.auth, this.googleProvider);
     } catch (err) {
-      const code =
-        typeof err === 'object' && err !== null && 'code' in err
-          ? String((err as { code?: unknown }).code ?? '')
-          : '';
-      let message: string;
-      if (code === 'auth/popup-closed-by-user') {
-        message =
-          'Sign-in popup was closed before completing login. Please try again, allow popups, or open this app in a new browser tab.';
-      } else if (code === 'auth/popup-blocked') {
-        message =
-          'Your browser blocked the sign-in popup. Please allow popups for this site or open the app in a new browser tab and try again.';
-      } else if (code === 'auth/cancelled-popup-request') {
-        message =
-          'Another sign-in popup was already open. Please wait a moment and click Sign in once.';
-      } else if (code === 'auth/unauthorized-domain') {
-        message =
-          'This domain is not authorized in Firebase Authentication. Add this app domain under Authentication > Settings > Authorized domains in the Firebase console.';
-      } else if (code === 'auth/configuration-not-found') {
-        message =
-          'Firebase Authentication is not enabled yet for this project. Open Firebase Console > Authentication > Get Started, enable the Google sign-in provider, and add this domain under Authorized domains.';
-      } else {
-        message =
-          err instanceof Error ? err.message : 'Unable to sign in with Google.';
-      }
-      this.authError.set(message);
+      this.authError.set(this.mapAuthError(err, 'Unable to sign in with Google.'));
       throw err;
     } finally {
       this.signingIn.set(false);
     }
   }
 
+  private async withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      return await Promise.race([
+        promise,
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(new Error(message)), ms);
+        }),
+      ]);
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+
+  async signInWithEmail(
+    email: string,
+    password: string,
+    mode: 'user' | 'admin' = 'user'
+  ): Promise<void> {
+    if (!this.auth) {
+      this.authError.set('Firebase Authentication is not initialized. Please refresh the page.');
+      return;
+    }
+    if (this.signingIn()) return;
+    this.clearAuthMessages();
+    this.accessMode.set(mode);
+    this.signingIn.set(true);
+    try {
+      await this.withTimeout(
+        signInWithEmailAndPassword(this.auth, email.trim(), password),
+        15000,
+        'Sign-in timed out. Please check your internet connection and try again.'
+      );
+    } catch (err) {
+      this.authError.set(this.mapAuthError(err, 'Unable to sign in with email and password.'));
+      throw err;
+    } finally {
+      this.signingIn.set(false);
+    }
+  }
+
+  async registerWithEmail(
+    displayName: string,
+    email: string,
+    password: string,
+    mode: 'user' | 'admin' = 'user'
+  ): Promise<void> {
+    if (!this.auth) {
+      this.authError.set('Firebase Authentication is not initialized. Please refresh the page.');
+      return;
+    }
+    if (this.signingIn()) return;
+    this.clearAuthMessages();
+    this.accessMode.set(mode);
+    const cleanName = displayName.trim();
+    this.pendingDisplayName = cleanName || null;
+    this.signingIn.set(true);
+    try {
+      const cred = await this.withTimeout(
+        createUserWithEmailAndPassword(this.auth, email.trim(), password),
+        15000,
+        'Account creation timed out. Please check your internet connection and verify Email/Password is enabled in Firebase Authentication.'
+      );
+      if (cleanName) {
+        void updateProfile(cred.user, { displayName: cleanName }).catch(() => {
+          // Non-fatal; pendingDisplayName already sets local profile state
+        });
+      }
+      if (!cred.user.emailVerified) {
+        void sendEmailVerification(cred.user)
+          .then(() => {
+            this.authNotice.set(
+              `Account created! A verification link was sent to ${cred.user.email}. Verify your email to save contracts to Firestore.`
+            );
+          })
+          .catch(() => {
+            // Non-fatal; user can resend verification from the workspace banner
+          });
+      }
+    } catch (err) {
+      this.pendingDisplayName = null;
+      this.authError.set(this.mapAuthError(err, 'Unable to create your account.'));
+      throw err;
+    } finally {
+      this.signingIn.set(false);
+    }
+  }
+
+  async sendPasswordReset(email: string): Promise<void> {
+    if (!this.auth) {
+      this.authError.set('Firebase Authentication is not initialized. Please refresh the page.');
+      return;
+    }
+    if (this.signingIn()) return;
+    const cleanEmail = email.trim();
+    if (!cleanEmail) {
+      this.authError.set('Please enter your email address first.');
+      return;
+    }
+    this.clearAuthMessages();
+    this.signingIn.set(true);
+    try {
+      await this.withTimeout(
+        sendPasswordResetEmail(this.auth, cleanEmail),
+        15000,
+        'Password reset request timed out. Please check your internet connection and try again.'
+      );
+      this.authNotice.set(
+        `If an account exists for ${cleanEmail}, a password reset link has been sent. Please check your inbox and spam folder.`
+      );
+    } catch (err) {
+      this.authError.set(this.mapAuthError(err, 'Unable to send password reset email.'));
+      throw err;
+    } finally {
+      this.signingIn.set(false);
+    }
+  }
+
+  async resendVerificationEmail(): Promise<void> {
+    const current = this.auth?.currentUser;
+    if (!current || current.emailVerified || this.verificationSending()) return;
+    this.clearAuthMessages();
+    this.verificationSending.set(true);
+    try {
+      await this.withTimeout(
+        sendEmailVerification(current),
+        15000,
+        'Could not send verification email right now. Please try again.'
+      );
+      this.authNotice.set(
+        `Verification link sent to ${current.email}. Please check your inbox and spam folder.`
+      );
+    } catch (err) {
+      this.authError.set(this.mapAuthError(err, 'Unable to send verification email.'));
+    } finally {
+      this.verificationSending.set(false);
+    }
+  }
+
+  async refreshVerificationStatus(): Promise<void> {
+    const current = this.auth?.currentUser;
+    if (!current) return;
+    this.clearAuthMessages();
+    try {
+      await current.reload();
+      await current.getIdToken(true);
+      this.user.set(current);
+      if (current.emailVerified) {
+        await this.ensureUserProfile(current);
+        await this.loadContracts();
+        this.authNotice.set('Email verified! Cloud saving is now enabled.');
+      } else {
+        this.authError.set('Your email is not verified yet. Please click the link in your inbox and try again.');
+      }
+    } catch (err) {
+      this.authError.set(this.mapAuthError(err, 'Unable to refresh verification status.'));
+    }
+  }
+
   async signOutUser(): Promise<void> {
     if (!this.auth) return;
+    this.pendingDisplayName = null;
     this.accessMode.set('user');
+    this.clearAuthMessages();
     this.clearAnalysisState();
     await signOut(this.auth);
   }
@@ -501,59 +697,80 @@ export class FirebaseStore {
     }
   }
 
-  private async ensureUserProfile(firebaseUser: User): Promise<void> {
-    if (!this.db) return;
+  private async ensureUserProfile(firebaseUser: User, preferredName?: string): Promise<void> {
+    const fallbackName = clampString(
+      preferredName || firebaseUser.displayName || firebaseUser.email?.split('@')[0] || 'User',
+      100
+    );
+    const email = firebaseUser.email ? clampString(firebaseUser.email, 254) : '';
+    const photoURL = firebaseUser.photoURL ? clampString(firebaseUser.photoURL, 500) : '';
+
+    // Skip Firestore profile write until email is verified (matches security rules)
+    if (!this.db || !firebaseUser.emailVerified) {
+      this.profile.set({
+        uid: firebaseUser.uid,
+        displayName: fallbackName,
+        email,
+        photoURL,
+        role: 'user',
+      });
+      return;
+    }
+
+    if (this.profileSyncInFlight) {
+      return this.profileSyncInFlight;
+    }
+
     const path = `users/${firebaseUser.uid}`;
     const ref = doc(this.db, 'users', firebaseUser.uid);
     let op = OperationType.GET;
 
-    try {
-      const snap = await getDoc(ref);
-      const displayName = clampString(
-        firebaseUser.displayName || firebaseUser.email?.split('@')[0] || 'User',
-        100
-      );
-      const email = firebaseUser.email ? clampString(firebaseUser.email, 254) : '';
-      const photoURL = firebaseUser.photoURL ? clampString(firebaseUser.photoURL, 500) : '';
-
-      if (!snap.exists()) {
-        op = OperationType.CREATE;
-        const newProfile = {
-          uid: firebaseUser.uid,
-          displayName,
-          email,
-          photoURL,
-          role: 'user' as const,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        };
-        await setDoc(ref, newProfile);
-        this.profile.set({
-          uid: firebaseUser.uid,
-          displayName,
-          email,
-          photoURL,
-          role: 'user',
-        });
-      } else {
-        op = OperationType.UPDATE;
-        const existing = snap.data() as UserProfile;
-        await updateDoc(ref, {
-          displayName,
-          email,
-          photoURL,
-          updatedAt: serverTimestamp(),
-        });
-        this.profile.set({
-          ...existing,
-          displayName,
-          email,
-          photoURL,
-        });
+    this.profileSyncInFlight = (async () => {
+      try {
+        const snap = await getDoc(ref);
+        if (!snap.exists()) {
+          op = OperationType.CREATE;
+          const newProfile = {
+            uid: firebaseUser.uid,
+            displayName: fallbackName,
+            email,
+            photoURL,
+            role: 'user' as const,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          };
+          await setDoc(ref, newProfile);
+          this.profile.set({
+            uid: firebaseUser.uid,
+            displayName: fallbackName,
+            email,
+            photoURL,
+            role: 'user',
+          });
+        } else {
+          op = OperationType.UPDATE;
+          const existing = snap.data() as UserProfile;
+          await updateDoc(ref, {
+            displayName: fallbackName,
+            email,
+            photoURL,
+            updatedAt: serverTimestamp(),
+          });
+          this.profile.set({
+            ...existing,
+            displayName: fallbackName,
+            email,
+            photoURL,
+          });
+        }
+      } catch (error) {
+        this.handleFirestoreError(error, op, path);
+      } finally {
+        this.profileSyncInFlight = null;
       }
-    } catch (error) {
-      this.handleFirestoreError(error, op, path);
-    }
+    })();
+
+    return this.profileSyncInFlight;
   }
 
   async loadContracts(): Promise<void> {

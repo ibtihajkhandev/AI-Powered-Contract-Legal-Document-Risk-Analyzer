@@ -1,5 +1,7 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 @theme {
   --font-display: "Manrope", system-ui, sans-serif;
   --font-body: "Public Sans", system-ui, sans-serif;
@@ -7,23 +9,61 @@
 }
 
 :root {
-  --canvas: #f7f8fa;
+  color-scheme: light;
+  --canvas: #f6f7f9;
   --surface: #ffffff;
-  --surface-subtle: #f1f5f9;
-  --border: #e5e7eb;
-  --border-strong: #d1d5db;
+  --surface-subtle: #eef1f5;
+  --surface-hover: #f3f6fa;
+  --dropzone-bg: #fafbfd;
+  --border: #e2e6ec;
+  --border-strong: #cbd3de;
   --text-primary: #0f172a;
   --text-secondary: #475569;
+  --text-body: #334155;
   --text-muted: #64748b;
+  --divider-dot: #94a3b8;
   --accent: #0f6b50;
   --accent-hover: #0b533e;
-  --accent-soft: #ecf7f3;
+  --accent-soft: #e9f6f1;
+  --accent-text: #0f6b50;
   --risk-high: #b91c1c;
   --risk-high-soft: #fef2f2;
   --risk-med: #b45309;
   --risk-med-soft: #fffbeb;
+  --risk-med-border: #fde68a;
+  --risk-med-text: #92400e;
   --risk-low: #15803d;
   --risk-low-soft: #f0fdf4;
+  --shadow-active: 0 1px 2px rgba(15, 23, 42, 0.08);
+}
+
+:root.dark {
+  color-scheme: dark;
+  --canvas: #0d1117;
+  --surface: #151b23;
+  --surface-subtle: #1e2631;
+  --surface-hover: #212a36;
+  --dropzone-bg: #11161d;
+  --border: #26303d;
+  --border-strong: #364354;
+  --text-primary: #e8edf4;
+  --text-secondary: #a7b4c6;
+  --text-body: #cbd5e1;
+  --text-muted: #8b9bb0;
+  --divider-dot: #64748b;
+  --accent: #0f7a5a;
+  --accent-hover: #0c654a;
+  --accent-soft: rgba(16, 185, 129, 0.14);
+  --accent-text: #34d399;
+  --risk-high: #f87171;
+  --risk-high-soft: rgba(239, 68, 68, 0.14);
+  --risk-med: #fbbf24;
+  --risk-med-soft: rgba(245, 158, 11, 0.14);
+  --risk-med-border: rgba(245, 158, 11, 0.35);
+  --risk-med-text: #fcd34d;
+  --risk-low: #4ade80;
+  --risk-low-soft: rgba(34, 197, 94, 0.14);
+  --shadow-active: 0 1px 2px rgba(0, 0, 0, 0.35);
 }
 
 html,
@@ -59,10 +99,92 @@ h1, h2, h3, h4 {
   flex-shrink: 0;
 }
 
-button, a, input, select, textarea {
-  transition: background-color 160ms cubic-bezier(0.16, 1, 0.3, 1),
-              border-color 160ms cubic-bezier(0.16, 1, 0.3, 1),
-              color 160ms cubic-bezier(0.16, 1, 0.3, 1),
+.theme-card {
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+}
+
+.theme-input {
+  background-color: var(--surface);
+  border: 1px solid var(--border-strong);
+  color: var(--text-primary);
+  border-radius: 0.5rem;
+}
+
+.theme-input::placeholder {
+  color: var(--text-muted);
+}
+
+.theme-btn-secondary {
+  background-color: var(--surface);
+  border: 1px solid var(--border-strong);
+  color: var(--text-primary);
+}
+
+.theme-btn-secondary:hover {
+  background-color: var(--surface-hover);
+}
+
+.theme-segment-active {
+  background-color: var(--surface);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-active);
+}
+
+.theme-segment-idle {
+  color: var(--text-secondary);
+}
+
+.nav-item-active {
+  background-color: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+.nav-item-idle {
+  color: var(--text-secondary);
+}
+
+.nav-item-idle:hover {
+  background-color: var(--surface-hover);
+}
+
+.dropzone-active {
+  border-color: var(--accent-text);
+  background-color: var(--accent-soft);
+}
+
+.dropzone-idle {
+  border-color: var(--border-strong);
+  background-color: var(--dropzone-bg);
+}
+
+.alert-error {
+  background-color: var(--risk-high-soft);
+  color: var(--risk-high);
+}
+
+.alert-accent {
+  background-color: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+.risk-high {
+  color: var(--risk-high);
+}
+
+.risk-med {
+  color: var(--risk-med);
+}
+
+.risk-low {
+  color: var(--risk-low);
+}
+
+button, a, input, select, textarea, body, aside, header, main {
+  transition: background-color 180ms cubic-bezier(0.16, 1, 0.3, 1),
+              border-color 180ms cubic-bezier(0.16, 1, 0.3, 1),
+              color 180ms cubic-bezier(0.16, 1, 0.3, 1),
               opacity 160ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
@@ -71,7 +193,7 @@ a:focus-visible,
 input:focus-visible,
 select:focus-visible,
 textarea:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--accent-text);
   outline-offset: 2px;
 }
 

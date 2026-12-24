@@ -9,11 +9,13 @@ Built with **Angular 21**, **Express 5**, **Firebase Authentication**, **Cloud F
 
 ## Features
 
-- **Google Sign-In with Role-Based Access**
-  - Choose **User Access** or **Admin Access** on the sign-in screen (backed by Firebase Authentication).
-  - **User Access**: Upload and analyze contracts, ask questions via semantic search, view your personal insights dashboard and history, and export reports.
-  - **Admin Access**: View registered user accounts and system-wide contract processing logs (enforced server-side via Firestore security rules).
+- **Authentication with Role-Based Access & Password Reset**
+  - Sign in with **Google** or **Email & Password**, **Create Account**, and reset forgotten passwords via **Forgot password?** (Firebase Authentication).
+  - Automatic **email verification** prompt and resend/refresh controls for new email/password accounts before cloud Firestore writes.
+  - Choose **User Access** or **Admin Access** on the sign-in screen (admin access enforced server-side via Firestore security rules).
   - Verified admins can switch between User and Admin modes directly from the sidebar.
+- **Light & Dark Theme**
+  - Toggle between a crisp **Light** theme and a high-contrast, easy-to-read **Dark** theme from the header on both sign-in and workspace views (saved in `localStorage` with zero reload flash and system-preference fallback).
 - **Contract Analysis & Risk Scoring**
   - Extracts text from `.pdf`, `.docx`, and `.txt` files (up to 20 MB).
   - Extracts contract type, parties involved, effective/expiry dates, payment terms, renewal, confidentiality, termination clauses, and responsibilities.
@@ -39,7 +41,7 @@ Built with **Angular 21**, **Express 5**, **Firebase Authentication**, **Cloud F
 | Frontend | Angular 21 (zoneless, standalone components, signals, Reactive Forms), Tailwind CSS v4 |
 | Backend | Node.js 22+, Express 5, Angular SSR (`@angular/ssr`) |
 | AI & Embeddings | Google Gemini (`@google/genai`) |
-| Auth & Database | Firebase Authentication (Google Sign-In) & Cloud Firestore |
+| Auth & Database | Firebase Authentication (Google + Email/Password + Password Reset) & Cloud Firestore |
 | Document Parsing | `unpdf` (PDF), `mammoth` (DOCX), UTF-8 (TXT) |
 | Report Export | `pdfkit` (PDF), `docx` (Word) |
 
@@ -50,7 +52,7 @@ Built with **Angular 21**, **Express 5**, **Firebase Authentication**, **Cloud F
 ```mermaid
 flowchart TD
     U["User (Browser)"] --> NG["Angular 21 App"]
-    NG --> Auth["Firebase Auth\n(Google Sign-In)"]
+    NG --> Auth["Firebase Auth\n(Google & Email/Password)"]
     NG --> FS["Cloud Firestore\n(/users, /contracts, /admins)"]
 
     NG --> API["Express Server (/api/*)"]
@@ -67,6 +69,11 @@ flowchart TD
 ## Project Structure
 
 ```text
+├── api/
+│   └── index.ts                     # Vercel serverless Express entry (/api/*)
+├── public/
+│   ├── favicon.ico                  # Browser ICO favicon
+│   └── favicon.svg                  # Scalable brand SVG favicon
 ├── src/
 │   ├── app/
 │   │   ├── components/
@@ -78,17 +85,21 @@ flowchart TD
 │   │   │   └── admin-panel.ts       # Admin overview & processing log
 │   │   ├── services/
 │   │   │   ├── api.ts               # Backend API HTTP client
-│   │   │   └── firebase-store.ts    # Firebase Auth, Firestore & persisted UI state
-│   │   └── app.ts                   # Shell layout, sign-in & navigation
+│   │   │   ├── firebase-store.ts    # Firebase Auth, Firestore & persisted UI state
+│   │   │   └── theme.ts             # Light / Dark theme state & persistence
+│   │   └── app.ts                   # Shell layout, auth forms & navigation
+│   ├── api-router.ts                # Shared Express /api/* router (local & Vercel)
 │   ├── extract.ts                   # PDF, DOCX & TXT text extraction
 │   ├── gemini.ts                    # Gemini analysis, risk scoring & batched RAG
 │   ├── reports.ts                   # PDF & DOCX report generators
-│   ├── server.ts                    # Express server & API routes
+│   ├── server.ts                    # Express server & Angular SSR host
+│   ├── styles.css                   # Light/dark theme tokens & Tailwind v4 styles
 │   └── types.ts                     # Shared TypeScript interfaces
 ├── firestore.rules                  # Firestore security rules
 ├── firestore.rules.test.ts          # Adversarial test specification
 ├── firebase-blueprint.json          # Firestore schema blueprint
 ├── security_spec.md                 # Security invariants & test cases
+├── vercel.json                      # Vercel /api/* rewrite & 60s timeout config
 ├── .env.example                     # Environment variable template
 └── .gitignore                       # Secret & build artifact exclusions
 ```
@@ -137,7 +148,7 @@ PORT=3000
 ### Step 4: Configure Firebase
 
 1. Create a project in the [Firebase Console](https://console.firebase.google.com/).
-2. Enable **Authentication → Sign-in method → Google**.
+2. Enable **Authentication → Sign-in method → Google** and **Email/Password**.
 3. Create a **Cloud Firestore** database.
 4. Update `firebase-config.json` with your Firebase web app config (`projectId`, `appId`, `apiKey`, `authDomain`, `firestoreDatabaseId`, `storageBucket`, `messagingSenderId`).
 5. Under **Authentication → Settings → Authorized domains**, add `localhost` and your deployed production domain (for example, `your-app.vercel.app`).
@@ -180,7 +191,8 @@ npm start                     # Start production Express + Angular SSR server
 
 | Method | Route | Description |
 |---|---|---|
-| `POST` | `/api/analyze` | Accepts multipart `file` (`.pdf`, `.docx`, `.txt`, max 20 MB). Returns extracted clauses, risks, weighted risk score, summary, and text excerpt. |
+| `GET` | `/api/health` | Lightweight backend health check returning `{ "ok": true }`. |
+| `POST` | `/api/analyze` | Accepts multipart `file` (`.pdf`, `.docx`, `.txt`, max 20 MB; ~4.5 MB on Vercel Serverless Functions). Returns extracted clauses, risks, weighted risk score, summary, and text excerpt. |
 | `POST` | `/api/search` | Runs batched semantic search (RAG) against a contract (`contractId`, `rawText`, `query`) and returns an answer with matched excerpts. |
 | `POST` | `/api/reports/export` | Generates and streams a downloadable PDF or DOCX report for a contract record. |
 
@@ -189,7 +201,7 @@ npm start                     # Start production Express + Angular SSR server
 ## Deployment Notes
 
 - **Node Server Hosts (Render, Railway, Cloud Run, Fly.io):** Works out of the box using `npm run build` and `npm start`. Set `GEMINI_API_KEY` in the platform's environment variables and add your deployed domain to Firebase Auth **Authorized domains**.
-- **Vercel:** `allowedHosts` already permits `*.vercel.app`. Remember to add `GEMINI_API_KEY` in Project Settings → Environment Variables and add your `*.vercel.app` domain to Firebase Auth **Authorized domains**. Because `/api/*` uses an Express server (`src/server.ts`), configure a serverless function adapter/rewrite for `/api/*` if hosting on Vercel.
+- **Vercel:** Pre-configured with `vercel.json` and `api/index.ts` (reusing `src/api-router.ts` with a 60s function timeout). Add `GEMINI_API_KEY` in **Project Settings → Environment Variables**, add your `*.vercel.app` domain to Firebase Auth **Authorized domains**, and verify deployment at `/api/health`. *(Note: Vercel Serverless Functions limit request body size to ~4.5 MB.)*
 
 ---
 

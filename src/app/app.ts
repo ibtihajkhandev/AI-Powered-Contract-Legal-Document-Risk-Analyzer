@@ -5,8 +5,10 @@ import {
   inject,
   signal,
 } from '@angular/core';
+import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatIconModule } from '@angular/material/icon';
 import { FirebaseStore } from './services/firebase-store';
+import { Theme } from './services/theme';
 import { AnalyzePanel } from './components/analyze-panel';
 import { SearchPanel } from './components/search-panel';
 import { DashboardPanel } from './components/dashboard-panel';
@@ -23,6 +25,8 @@ type ViewKey =
   | 'reports'
   | 'admin';
 
+type AuthFormMode = 'signin' | 'signup' | 'reset';
+
 interface NavItem {
   key: ViewKey;
   label: string;
@@ -33,6 +37,7 @@ interface NavItem {
 @Component({
   selector: 'app-root',
   imports: [
+    ReactiveFormsModule,
     MatIconModule,
     AnalyzePanel,
     SearchPanel,
@@ -44,38 +49,53 @@ interface NavItem {
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (!store.authReady()) {
-      <div class="min-h-screen flex items-center justify-center bg-[#F7F8FA] text-sm text-[#475569]">
+      <div class="min-h-screen flex items-center justify-center bg-[var(--canvas)] text-sm text-[var(--text-secondary)]">
         Loading workspace...
       </div>
     } @else if (!store.isAuthenticated()) {
       <!-- Sign-in screen -->
-      <div class="min-h-screen bg-[#F7F8FA] flex flex-col">
-        <header class="border-b border-[#E5E7EB] bg-white px-6 py-4 flex items-center justify-between gap-8">
-          <span class="text-lg font-bold tracking-tight text-[#0F172A] whitespace-nowrap shrink-0" style="font-family: var(--font-display)">
+      <div class="min-h-screen bg-[var(--canvas)] flex flex-col">
+        <header class="border-b border-[var(--border)] bg-[var(--surface)] px-6 py-4 flex items-center justify-between gap-4">
+          <span class="text-lg font-bold tracking-tight text-[var(--text-primary)] whitespace-nowrap shrink-0" style="font-family: var(--font-display)">
             Contract Risk Analyzer
           </span>
-          <button
-            type="button"
-            (click)="signIn()"
-            [disabled]="store.signingIn()"
-            class="inline-flex items-center gap-2 rounded-lg bg-[#0F6B50] hover:bg-[#0B533E] disabled:opacity-60 disabled:cursor-not-allowed text-white text-sm font-semibold px-4 py-2 cursor-pointer whitespace-nowrap shrink-0"
-          >
-            <mat-icon>login</mat-icon>
-            <span>{{ store.signingIn() ? 'Signing in...' : 'Sign in' }}</span>
-          </button>
+
+          <div class="flex items-center gap-2.5 shrink-0">
+            <button
+              type="button"
+              (click)="theme.toggle()"
+              [attr.aria-label]="theme.isDark() ? 'Switch to light theme' : 'Switch to dark theme'"
+              class="theme-btn-secondary inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold cursor-pointer whitespace-nowrap"
+            >
+              <mat-icon>{{ theme.isDark() ? 'light_mode' : 'dark_mode' }}</mat-icon>
+              <span class="hidden sm:inline">{{ theme.isDark() ? 'Light' : 'Dark' }}</span>
+            </button>
+
+            <button
+              type="button"
+              (click)="signInWithGoogle()"
+              [disabled]="store.signingIn()"
+              class="inline-flex items-center gap-2 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-60 disabled:cursor-not-allowed text-white text-sm font-semibold px-4 py-2 cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <mat-icon>login</mat-icon>
+              <span>{{ store.signingIn() ? 'Please wait...' : 'Google Sign in' }}</span>
+            </button>
+          </div>
         </header>
 
-        <main class="flex-1 flex items-center justify-center px-6 py-16">
+        <main class="flex-1 flex items-center justify-center px-6 py-12 sm:py-16">
           <div class="max-w-4xl w-full grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
-            <div class="lg:col-span-7 space-y-4">
-              <p class="text-xs font-medium text-[#0F6B50]">Personal Legal Document Workspace</p>
-              <h1 class="text-3xl sm:text-4xl font-bold tracking-tight text-[#0F172A] leading-tight">
+            <div class="lg:col-span-6 space-y-4">
+              <p class="text-xs font-semibold tracking-wide uppercase text-[var(--accent-text)]">
+                Personal Legal Document Workspace
+              </p>
+              <h1 class="text-3xl sm:text-4xl font-bold tracking-tight text-[var(--text-primary)] leading-tight">
                 Analyze contracts and identify risks in seconds
               </h1>
-              <p class="text-base text-[#475569] max-w-xl leading-relaxed">
+              <p class="text-base text-[var(--text-secondary)] max-w-xl leading-relaxed">
                 Upload PDF, DOCX, or TXT agreements to extract clauses, score risks, search terms with semantic RAG, and export PDF or DOCX reports.
               </p>
-              <div class="flex flex-wrap items-center gap-3 text-sm text-[#64748B] pt-2">
+              <div class="flex flex-wrap items-center gap-3 text-sm text-[var(--text-muted)] pt-2">
                 <span>Contract analysis</span>
                 <span aria-hidden="true">·</span>
                 <span>Risk scoring</span>
@@ -86,70 +106,283 @@ interface NavItem {
               </div>
             </div>
 
-            <div class="lg:col-span-5 bg-white border border-[#E5E7EB] rounded-xl p-7 space-y-5">
+            <div class="lg:col-span-6 theme-card p-6 sm:p-7 space-y-5">
               <div>
-                <h2 class="text-xl font-bold text-[#0F172A]">Sign in to continue</h2>
-                <p class="text-sm text-[#475569] mt-1">
-                  Choose your access level and sign in with your Google account via Firebase Authentication.
+                <h2 class="text-xl font-bold text-[var(--text-primary)]">
+                  @switch (authMode()) {
+                    @case ('signup') { Create your account }
+                    @case ('reset') { Reset your password }
+                    @default { Sign in to continue }
+                  }
+                </h2>
+                <p class="text-sm text-[var(--text-secondary)] mt-1">
+                  @switch (authMode()) {
+                    @case ('signup') {
+                      Register with email and password, or continue with Google.
+                    }
+                    @case ('reset') {
+                      Enter your registered email and we will send a password reset link.
+                    }
+                    @default {
+                      Sign in with email &amp; password or your Google account.
+                    }
+                  }
                 </p>
               </div>
 
               <!-- Two access options: User Access & Admin Access -->
-              <div class="space-y-2">
-                <span class="text-xs font-semibold text-[#475569]">Access Option</span>
-                <div class="grid grid-cols-2 gap-1 p-1 bg-[#F1F5F9] rounded-lg">
-                  <button
-                    type="button"
-                    (click)="loginMode.set('user')"
-                    class="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-md cursor-pointer whitespace-nowrap"
-                    [class.bg-white]="loginMode() === 'user'"
-                    [class.text-[#0F172A]]="loginMode() === 'user'"
-                    [class.shadow-xs]="loginMode() === 'user'"
-                    [class.text-[#475569]]="loginMode() !== 'user'"
-                  >
-                    <mat-icon>person</mat-icon>
-                    <span>User Access</span>
-                  </button>
-                  <button
-                    type="button"
-                    (click)="loginMode.set('admin')"
-                    class="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-md cursor-pointer whitespace-nowrap"
-                    [class.bg-white]="loginMode() === 'admin'"
-                    [class.text-[#0F172A]]="loginMode() === 'admin'"
-                    [class.shadow-xs]="loginMode() === 'admin'"
-                    [class.text-[#475569]]="loginMode() !== 'admin'"
-                  >
-                    <mat-icon>admin_panel_settings</mat-icon>
-                    <span>Admin Access</span>
-                  </button>
+              @if (authMode() !== 'reset') {
+                <div class="space-y-2">
+                  <span class="text-xs font-semibold text-[var(--text-secondary)]">Access Option</span>
+                  <div class="grid grid-cols-2 gap-1 p-1 bg-[var(--surface-subtle)] rounded-lg">
+                    <button
+                      type="button"
+                      (click)="loginMode.set('user')"
+                      class="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-md cursor-pointer whitespace-nowrap"
+                      [class.theme-segment-active]="loginMode() === 'user'"
+                      [class.theme-segment-idle]="loginMode() !== 'user'"
+                    >
+                      <mat-icon>person</mat-icon>
+                      <span>User Access</span>
+                    </button>
+                    <button
+                      type="button"
+                      (click)="loginMode.set('admin')"
+                      class="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-md cursor-pointer whitespace-nowrap"
+                      [class.theme-segment-active]="loginMode() === 'admin'"
+                      [class.theme-segment-idle]="loginMode() !== 'admin'"
+                    >
+                      <mat-icon>admin_panel_settings</mat-icon>
+                      <span>Admin Access</span>
+                    </button>
+                  </div>
+                  <p class="text-xs text-[var(--text-muted)]">
+                    @if (loginMode() === 'admin') {
+                      Full access including the Admin Panel (verified admin account required).
+                    } @else {
+                      Standard access to upload contracts, search clauses, view dashboard, history, and export reports.
+                    }
+                  </p>
                 </div>
-                <p class="text-xs text-[#64748B]">
-                  @if (loginMode() === 'admin') {
-                    Full access including the Admin Panel (verified admin account required).
-                  } @else {
-                    Standard access to upload contracts, search clauses, view dashboard, history, and export reports.
-                  }
-                </p>
-              </div>
+              }
 
-              <button
-                type="button"
-                (click)="signIn()"
-                [disabled]="store.signingIn()"
-                class="w-full inline-flex items-center justify-center gap-2.5 rounded-lg bg-[#0F6B50] hover:bg-[#0B533E] disabled:opacity-60 disabled:cursor-not-allowed text-white text-sm font-semibold px-4 py-3 cursor-pointer"
-              >
-                <mat-icon>account_circle</mat-icon>
-                <span>
-                  @if (store.signingIn()) {
-                    Opening Google Sign-In...
-                  } @else {
-                    {{ loginMode() === 'admin' ? 'Sign in with Admin Access' : 'Sign in with User Access' }}
-                  }
-                </span>
-              </button>
+              @switch (authMode()) {
+                @case ('reset') {
+                  <form [formGroup]="resetForm" (ngSubmit)="submitReset()" class="space-y-4">
+                    <label class="flex flex-col gap-1.5 text-sm font-medium text-[var(--text-primary)]">
+                      <span>Email address</span>
+                      <input
+                        type="email"
+                        formControlName="email"
+                        autocomplete="email"
+                        placeholder="you@example.com"
+                        class="theme-input px-3 py-2.5 text-sm w-full"
+                      />
+                    </label>
+
+                    <button
+                      type="submit"
+                      [disabled]="store.signingIn()"
+                      class="w-full inline-flex items-center justify-center gap-2 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-60 disabled:cursor-not-allowed text-white text-sm font-semibold px-4 py-2.5 cursor-pointer"
+                    >
+                      <mat-icon>mail</mat-icon>
+                      <span>{{ store.signingIn() ? 'Sending link...' : 'Send Reset Link' }}</span>
+                    </button>
+
+                    <div class="text-center pt-1">
+                      <button
+                        type="button"
+                        (click)="switchAuthMode('signin')"
+                        class="inline-flex items-center gap-1 text-xs font-semibold text-[var(--accent-text)] hover:underline cursor-pointer"
+                      >
+                        <mat-icon class="!text-[16px] !w-[16px] !h-[16px]">arrow_back</mat-icon>
+                        <span>Back to sign in</span>
+                      </button>
+                    </div>
+                  </form>
+                }
+                @case ('signup') {
+                  <form [formGroup]="signupForm" (ngSubmit)="submitSignup()" class="space-y-3.5">
+                    <label class="flex flex-col gap-1.5 text-sm font-medium text-[var(--text-primary)]">
+                      <span>Full name</span>
+                      <input
+                        type="text"
+                        formControlName="name"
+                        autocomplete="name"
+                        placeholder="Your name"
+                        class="theme-input px-3 py-2.5 text-sm w-full"
+                      />
+                    </label>
+
+                    <label class="flex flex-col gap-1.5 text-sm font-medium text-[var(--text-primary)]">
+                      <span>Email address</span>
+                      <input
+                        type="email"
+                        formControlName="email"
+                        autocomplete="email"
+                        placeholder="you@example.com"
+                        class="theme-input px-3 py-2.5 text-sm w-full"
+                      />
+                    </label>
+
+                    <label class="flex flex-col gap-1.5 text-sm font-medium text-[var(--text-primary)]">
+                      <span>Password</span>
+                      <div class="relative">
+                        <input
+                          [type]="showPassword() ? 'text' : 'password'"
+                          formControlName="password"
+                          autocomplete="new-password"
+                          placeholder="At least 6 characters"
+                          class="theme-input px-3 py-2.5 pr-10 text-sm w-full"
+                        />
+                        <button
+                          type="button"
+                          (click)="showPassword.set(!showPassword())"
+                          [attr.aria-label]="showPassword() ? 'Hide password' : 'Show password'"
+                          class="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                        >
+                          <mat-icon>{{ showPassword() ? 'visibility_off' : 'visibility' }}</mat-icon>
+                        </button>
+                      </div>
+                    </label>
+
+                    <button
+                      type="submit"
+                      [disabled]="store.signingIn()"
+                      class="w-full inline-flex items-center justify-center gap-2 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-60 disabled:cursor-not-allowed text-white text-sm font-semibold px-4 py-2.5 cursor-pointer"
+                    >
+                      <mat-icon>person_add</mat-icon>
+                      <span>{{ store.signingIn() ? 'Creating account...' : 'Create Account' }}</span>
+                    </button>
+                  </form>
+
+                  <div class="flex items-center gap-3 text-xs text-[var(--text-muted)]">
+                    <div class="flex-1 h-px bg-[var(--border)]"></div>
+                    <span>or</span>
+                    <div class="flex-1 h-px bg-[var(--border)]"></div>
+                  </div>
+
+                  <button
+                    type="button"
+                    (click)="signInWithGoogle()"
+                    [disabled]="store.signingIn()"
+                    class="w-full theme-btn-secondary inline-flex items-center justify-center gap-2 rounded-lg disabled:opacity-60 disabled:cursor-not-allowed text-sm font-semibold px-4 py-2.5 cursor-pointer"
+                  >
+                    <mat-icon>account_circle</mat-icon>
+                    <span>Continue with Google</span>
+                  </button>
+
+                  <p class="text-center text-xs text-[var(--text-secondary)]">
+                    Already have an account?
+                    <button
+                      type="button"
+                      (click)="switchAuthMode('signin')"
+                      class="font-semibold text-[var(--accent-text)] hover:underline cursor-pointer ml-1"
+                    >
+                      Sign in
+                    </button>
+                  </p>
+                }
+                @default {
+                  <form [formGroup]="signinForm" (ngSubmit)="submitSignin()" class="space-y-3.5">
+                    <label class="flex flex-col gap-1.5 text-sm font-medium text-[var(--text-primary)]">
+                      <span>Email address</span>
+                      <input
+                        type="email"
+                        formControlName="email"
+                        autocomplete="email"
+                        placeholder="you@example.com"
+                        class="theme-input px-3 py-2.5 text-sm w-full"
+                      />
+                    </label>
+
+                    <div class="flex flex-col gap-1.5">
+                      <div class="flex items-center justify-between gap-2">
+                        <label for="signin-password" class="text-sm font-medium text-[var(--text-primary)]">
+                          Password
+                        </label>
+                        <button
+                          type="button"
+                          (click)="switchAuthMode('reset')"
+                          class="text-xs font-semibold text-[var(--accent-text)] hover:underline cursor-pointer"
+                        >
+                          Forgot password?
+                        </button>
+                      </div>
+                      <div class="relative">
+                        <input
+                          id="signin-password"
+                          [type]="showPassword() ? 'text' : 'password'"
+                          formControlName="password"
+                          autocomplete="current-password"
+                          placeholder="Enter your password"
+                          class="theme-input px-3 py-2.5 pr-10 text-sm w-full"
+                        />
+                        <button
+                          type="button"
+                          (click)="showPassword.set(!showPassword())"
+                          [attr.aria-label]="showPassword() ? 'Hide password' : 'Show password'"
+                          class="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                        >
+                          <mat-icon>{{ showPassword() ? 'visibility_off' : 'visibility' }}</mat-icon>
+                        </button>
+                      </div>
+                    </div>
+
+                    <button
+                      type="submit"
+                      [disabled]="store.signingIn()"
+                      class="w-full inline-flex items-center justify-center gap-2 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-60 disabled:cursor-not-allowed text-white text-sm font-semibold px-4 py-2.5 cursor-pointer"
+                    >
+                      <mat-icon>login</mat-icon>
+                      <span>
+                        @if (store.signingIn()) {
+                          Signing in...
+                        } @else {
+                          {{ loginMode() === 'admin' ? 'Sign in with Admin Access' : 'Sign in with User Access' }}
+                        }
+                      </span>
+                    </button>
+                  </form>
+
+                  <div class="flex items-center gap-3 text-xs text-[var(--text-muted)]">
+                    <div class="flex-1 h-px bg-[var(--border)]"></div>
+                    <span>or</span>
+                    <div class="flex-1 h-px bg-[var(--border)]"></div>
+                  </div>
+
+                  <button
+                    type="button"
+                    (click)="signInWithGoogle()"
+                    [disabled]="store.signingIn()"
+                    class="w-full theme-btn-secondary inline-flex items-center justify-center gap-2 rounded-lg disabled:opacity-60 disabled:cursor-not-allowed text-sm font-semibold px-4 py-2.5 cursor-pointer"
+                  >
+                    <mat-icon>account_circle</mat-icon>
+                    <span>Continue with Google</span>
+                  </button>
+
+                  <p class="text-center text-xs text-[var(--text-secondary)]">
+                    New here?
+                    <button
+                      type="button"
+                      (click)="switchAuthMode('signup')"
+                      class="font-semibold text-[var(--accent-text)] hover:underline cursor-pointer ml-1"
+                    >
+                      Create an account
+                    </button>
+                  </p>
+                }
+              }
+
+              @if (store.authNotice()) {
+                <div class="text-xs rounded-lg px-3 py-2.5 bg-[var(--accent-soft)] text-[var(--accent-text)] flex items-start gap-2">
+                  <mat-icon class="!text-[16px] !w-[16px] !h-[16px] mt-0.5">check_circle</mat-icon>
+                  <p>{{ store.authNotice() }}</p>
+                </div>
+              }
 
               @if (store.authError()) {
-                <div class="text-xs rounded-lg px-3 py-2.5 bg-[#FEF2F2] text-[#B91C1C] space-y-1.5">
+                <div class="text-xs rounded-lg px-3 py-2.5 bg-[var(--risk-high-soft)] text-[var(--risk-high)] space-y-1.5">
                   <p>{{ store.authError() }}</p>
                   <a
                     href="./"
@@ -168,11 +401,11 @@ interface NavItem {
       </div>
     } @else {
       <!-- Authenticated Workspace -->
-      <div class="min-h-screen bg-[#F7F8FA] flex flex-col lg:flex-row">
+      <div class="min-h-screen bg-[var(--canvas)] flex flex-col lg:flex-row">
         <!-- Sidebar -->
-        <aside class="lg:w-64 lg:shrink-0 bg-white border-b lg:border-b-0 lg:border-r border-[#E5E7EB] flex flex-col">
-          <div class="px-5 py-4 border-b border-[#E5E7EB] flex items-center justify-between gap-2">
-            <span class="text-lg font-bold tracking-tight text-[#0F172A] whitespace-nowrap shrink-0" style="font-family: var(--font-display)">
+        <aside class="lg:w-64 lg:shrink-0 bg-[var(--surface)] border-b lg:border-b-0 lg:border-r border-[var(--border)] flex flex-col">
+          <div class="px-5 py-4 border-b border-[var(--border)] flex items-center justify-between gap-2">
+            <span class="text-lg font-bold tracking-tight text-[var(--text-primary)] whitespace-nowrap shrink-0" style="font-family: var(--font-display)">
               Contract Risk Analyzer
             </span>
           </div>
@@ -183,10 +416,8 @@ interface NavItem {
                 type="button"
                 (click)="activeView.set(item.key)"
                 class="inline-flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium whitespace-nowrap shrink-0 cursor-pointer text-left"
-                [class.bg-[#ECF7F3]]="activeView() === item.key"
-                [class.text-[#0F6B50]]="activeView() === item.key"
-                [class.text-[#475569]]="activeView() !== item.key"
-                [class.hover:bg-[#F1F5F9]]="activeView() !== item.key"
+                [class.nav-item-active]="activeView() === item.key"
+                [class.nav-item-idle]="activeView() !== item.key"
               >
                 <mat-icon>{{ item.icon }}</mat-icon>
                 <span>{{ item.label }}</span>
@@ -194,29 +425,27 @@ interface NavItem {
             }
           </nav>
 
-          <div class="hidden lg:flex mt-auto p-4 border-t border-[#E5E7EB] flex-col gap-3">
+          <div class="hidden lg:flex mt-auto p-4 border-t border-[var(--border)] flex-col gap-3">
             <div class="min-w-0">
-              <div class="text-sm font-semibold text-[#0F172A] truncate">
+              <div class="text-sm font-semibold text-[var(--text-primary)] truncate">
                 {{ store.profile()?.displayName || store.user()?.displayName || 'Account' }}
               </div>
-              <div class="text-xs text-[#64748B] truncate">
+              <div class="text-xs text-[var(--text-muted)] truncate">
                 {{ store.user()?.email }}
               </div>
-              <div class="text-xs text-[#0F6B50] font-medium mt-0.5">
+              <div class="text-xs text-[var(--accent-text)] font-medium mt-0.5">
                 {{ store.showingAdminAccess() ? 'Admin Access' : 'User Access' }}
               </div>
             </div>
 
             @if (store.isAdmin()) {
-              <div class="grid grid-cols-2 gap-1 p-1 bg-[#F1F5F9] rounded-lg">
+              <div class="grid grid-cols-2 gap-1 p-1 bg-[var(--surface-subtle)] rounded-lg">
                 <button
                   type="button"
                   (click)="switchAccessMode('user')"
                   class="px-2 py-1 text-xs font-medium rounded-md cursor-pointer whitespace-nowrap"
-                  [class.bg-white]="store.accessMode() === 'user'"
-                  [class.text-[#0F172A]]="store.accessMode() === 'user'"
-                  [class.shadow-xs]="store.accessMode() === 'user'"
-                  [class.text-[#475569]]="store.accessMode() !== 'user'"
+                  [class.theme-segment-active]="store.accessMode() === 'user'"
+                  [class.theme-segment-idle]="store.accessMode() !== 'user'"
                 >
                   User
                 </button>
@@ -224,10 +453,8 @@ interface NavItem {
                   type="button"
                   (click)="switchAccessMode('admin')"
                   class="px-2 py-1 text-xs font-medium rounded-md cursor-pointer whitespace-nowrap"
-                  [class.bg-white]="store.accessMode() === 'admin'"
-                  [class.text-[#0F172A]]="store.accessMode() === 'admin'"
-                  [class.shadow-xs]="store.accessMode() === 'admin'"
-                  [class.text-[#475569]]="store.accessMode() !== 'admin'"
+                  [class.theme-segment-active]="store.accessMode() === 'admin'"
+                  [class.theme-segment-idle]="store.accessMode() !== 'admin'"
                 >
                   Admin
                 </button>
@@ -237,7 +464,7 @@ interface NavItem {
             <button
               type="button"
               (click)="signOut()"
-              class="inline-flex items-center justify-center gap-2 rounded-lg border border-[#D1D5DB] bg-white hover:bg-[#F8FAFC] px-3 py-2 text-xs font-semibold text-[#0F172A] cursor-pointer whitespace-nowrap"
+              class="theme-btn-secondary inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold cursor-pointer whitespace-nowrap"
             >
               <mat-icon>logout</mat-icon>
               <span>Sign out</span>
@@ -247,16 +474,26 @@ interface NavItem {
 
         <!-- Main content -->
         <div class="flex-1 min-w-0 flex flex-col">
-          <header class="bg-white border-b border-[#E5E7EB] px-6 py-4 flex items-center justify-between gap-4">
-            <h1 class="text-lg font-bold text-[#0F172A] truncate">
+          <header class="bg-[var(--surface)] border-b border-[var(--border)] px-6 py-4 flex items-center justify-between gap-4">
+            <h1 class="text-lg font-bold text-[var(--text-primary)] truncate">
               {{ activeTitle() }}
             </h1>
 
-            <div class="flex items-center gap-3 shrink-0">
+            <div class="flex items-center gap-2.5 shrink-0">
+              <button
+                type="button"
+                (click)="theme.toggle()"
+                [attr.aria-label]="theme.isDark() ? 'Switch to light theme' : 'Switch to dark theme'"
+                class="theme-btn-secondary inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold cursor-pointer whitespace-nowrap"
+              >
+                <mat-icon>{{ theme.isDark() ? 'light_mode' : 'dark_mode' }}</mat-icon>
+                <span class="hidden sm:inline">{{ theme.isDark() ? 'Light mode' : 'Dark mode' }}</span>
+              </button>
+
               <button
                 type="button"
                 (click)="signOut()"
-                class="lg:hidden inline-flex items-center gap-1 rounded-lg border border-[#D1D5DB] bg-white px-2.5 py-1.5 text-xs font-medium text-[#0F172A] cursor-pointer whitespace-nowrap"
+                class="lg:hidden theme-btn-secondary inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium cursor-pointer whitespace-nowrap"
               >
                 <mat-icon>logout</mat-icon>
                 <span>Sign out</span>
@@ -264,9 +501,46 @@ interface NavItem {
             </div>
           </header>
 
+          @if (store.needsEmailVerification()) {
+            <div class="px-5 sm:px-7 pt-5 max-w-[1200px] w-full mx-auto">
+              <div class="text-sm rounded-lg px-4 py-3 bg-[var(--risk-med-soft)] border border-[var(--risk-med-border)] text-[var(--risk-med-text)] flex flex-wrap items-center justify-between gap-3">
+                <span>
+                  Please verify your email address (check inbox/spam) to save contracts to cloud Firestore.
+                </span>
+                <div class="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    (click)="store.resendVerificationEmail()"
+                    [disabled]="store.verificationSending()"
+                    class="theme-btn-secondary inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-semibold cursor-pointer disabled:opacity-60"
+                  >
+                    <mat-icon class="!text-[15px] !w-[15px] !h-[15px]">mail</mat-icon>
+                    <span>{{ store.verificationSending() ? 'Sending...' : 'Resend link' }}</span>
+                  </button>
+                  <button
+                    type="button"
+                    (click)="store.refreshVerificationStatus()"
+                    class="inline-flex items-center gap-1 rounded-md bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white px-2.5 py-1 text-xs font-semibold cursor-pointer"
+                  >
+                    <mat-icon class="!text-[15px] !w-[15px] !h-[15px]">refresh</mat-icon>
+                    <span>I verified</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          }
+
+          @if (store.authNotice()) {
+            <div class="px-5 sm:px-7 pt-5 max-w-[1200px] w-full mx-auto">
+              <p class="text-sm rounded-lg px-4 py-2.5 alert-accent">
+                {{ store.authNotice() }}
+              </p>
+            </div>
+          }
+
           @if (store.authError()) {
             <div class="px-5 sm:px-7 pt-5 max-w-[1200px] w-full mx-auto">
-              <p class="text-sm rounded-lg px-4 py-2.5 bg-[#FFFBEB] border border-[#FDE68A] text-[#92400E]">
+              <p class="text-sm rounded-lg px-4 py-2.5 bg-[var(--risk-med-soft)] border border-[var(--risk-med-border)] text-[var(--risk-med-text)]">
                 {{ store.authError() }}
               </p>
             </div>
@@ -303,6 +577,7 @@ interface NavItem {
 })
 export class App {
   readonly store = inject(FirebaseStore);
+  readonly theme = inject(Theme);
 
   private readonly navItems: NavItem[] = [
     { key: 'analyze', label: 'Analyze Contract', icon: 'description' },
@@ -314,7 +589,27 @@ export class App {
   ];
 
   readonly loginMode = signal<'user' | 'admin'>('user');
+  readonly authMode = signal<AuthFormMode>('signin');
+  readonly showPassword = signal<boolean>(false);
   readonly activeView = signal<ViewKey>('analyze');
+
+  readonly signinForm = new FormGroup({
+    email: new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.email] }),
+    password: new FormControl('', { nonNullable: true, validators: [Validators.required] }),
+  });
+
+  readonly signupForm = new FormGroup({
+    name: new FormControl('', { nonNullable: true, validators: [Validators.required] }),
+    email: new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.email] }),
+    password: new FormControl('', {
+      nonNullable: true,
+      validators: [Validators.required, Validators.minLength(6)],
+    }),
+  });
+
+  readonly resetForm = new FormGroup({
+    email: new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.email] }),
+  });
 
   readonly visibleNavItems = computed(() =>
     this.navItems.filter((item) => !item.adminOnly || this.store.showingAdminAccess())
@@ -325,16 +620,81 @@ export class App {
     return match?.label ?? 'Contract Risk Analyzer';
   });
 
-  async signIn(): Promise<void> {
-    try {
-      await this.store.signInWithGoogle(this.loginMode());
-      if (this.loginMode() === 'admin' && this.store.isAdmin()) {
-        this.activeView.set('admin');
-      } else {
-        this.activeView.set('analyze');
+  switchAuthMode(mode: AuthFormMode): void {
+    this.store.clearAuthMessages();
+    this.showPassword.set(false);
+    if (mode === 'reset') {
+      const typedEmail = this.signinForm.controls.email.value.trim();
+      if (typedEmail && !this.resetForm.controls.email.value.trim()) {
+        this.resetForm.controls.email.setValue(typedEmail);
       }
+    }
+    this.authMode.set(mode);
+  }
+
+  async submitSignin(): Promise<void> {
+    if (this.signinForm.invalid) {
+      this.store.authError.set('Please enter a valid email address and password.');
+      return;
+    }
+    try {
+      await this.store.signInWithEmail(
+        this.signinForm.controls.email.value,
+        this.signinForm.controls.password.value,
+        this.loginMode()
+      );
+      this.navigateAfterAuth();
     } catch {
       // authError signal already captures the error message
+    }
+  }
+
+  async submitSignup(): Promise<void> {
+    if (this.signupForm.invalid) {
+      this.store.authError.set(
+        'Please enter your name, a valid email address, and a password with at least 6 characters.'
+      );
+      return;
+    }
+    try {
+      await this.store.registerWithEmail(
+        this.signupForm.controls.name.value,
+        this.signupForm.controls.email.value,
+        this.signupForm.controls.password.value,
+        this.loginMode()
+      );
+      this.navigateAfterAuth();
+    } catch {
+      // authError signal already captures the error message
+    }
+  }
+
+  async submitReset(): Promise<void> {
+    if (this.resetForm.invalid) {
+      this.store.authError.set('Please enter a valid email address.');
+      return;
+    }
+    try {
+      await this.store.sendPasswordReset(this.resetForm.controls.email.value);
+    } catch {
+      // authError signal already captures the error message
+    }
+  }
+
+  async signInWithGoogle(): Promise<void> {
+    try {
+      await this.store.signInWithGoogle(this.loginMode());
+      this.navigateAfterAuth();
+    } catch {
+      // authError signal already captures the error message
+    }
+  }
+
+  private navigateAfterAuth(): void {
+    if (this.loginMode() === 'admin' && this.store.isAdmin()) {
+      this.activeView.set('admin');
+    } else {
+      this.activeView.set('analyze');
     }
   }
 
@@ -349,6 +709,7 @@ export class App {
 
   async signOut(): Promise<void> {
     await this.store.signOutUser();
+    this.authMode.set('signin');
     this.activeView.set('analyze');
   }
 

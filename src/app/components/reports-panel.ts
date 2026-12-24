@@ -9,20 +9,20 @@ import { FirebaseStore } from '../services/firebase-store';
   imports: [ReactiveFormsModule, MatIconModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="bg-white border border-[#E5E7EB] rounded-xl p-6 space-y-5 max-w-2xl">
+    <div class="theme-card p-6 space-y-5 max-w-2xl">
       <div>
-        <h2 class="text-lg font-bold text-[#0F172A]">Export Reports</h2>
-        <p class="text-sm text-[#475569] mt-1">
+        <h2 class="text-lg font-bold text-[var(--text-primary)]">Export Reports</h2>
+        <p class="text-sm text-[var(--text-secondary)] mt-1">
           Download a structured report containing the executive summary, contract details, risk assessment, and recommended actions.
         </p>
       </div>
 
       <form [formGroup]="form" (ngSubmit)="download()" class="space-y-4">
-        <label class="flex flex-col gap-1.5 text-sm font-medium text-[#0F172A]">
+        <label class="flex flex-col gap-1.5 text-sm font-medium text-[var(--text-primary)]">
           <span>Select contract</span>
           <select
             formControlName="contractId"
-            class="rounded-lg border border-[#D1D5DB] bg-white px-3 py-2 text-sm text-[#0F172A]"
+            class="theme-input px-3 py-2 text-sm"
           >
             <option value="">Choose a contract...</option>
             @for (doc of store.contracts(); track doc.id) {
@@ -32,16 +32,14 @@ import { FirebaseStore } from '../services/firebase-store';
         </label>
 
         <div class="flex flex-col gap-1.5">
-          <span class="text-sm font-medium text-[#0F172A]">Format</span>
-          <div class="inline-flex gap-1 p-1 bg-[#F1F5F9] rounded-lg w-fit">
+          <span class="text-sm font-medium text-[var(--text-primary)]">Format</span>
+          <div class="inline-flex gap-1 p-1 bg-[var(--surface-subtle)] rounded-lg w-fit">
             <button
               type="button"
               (click)="store.reportFormat.set('PDF')"
               class="px-4 py-1.5 text-xs font-semibold rounded-md cursor-pointer"
-              [class.bg-white]="store.reportFormat() === 'PDF'"
-              [class.text-[#0F172A]]="store.reportFormat() === 'PDF'"
-              [class.shadow-xs]="store.reportFormat() === 'PDF'"
-              [class.text-[#475569]]="store.reportFormat() !== 'PDF'"
+              [class.theme-segment-active]="store.reportFormat() === 'PDF'"
+              [class.theme-segment-idle]="store.reportFormat() !== 'PDF'"
             >
               PDF
             </button>
@@ -49,10 +47,8 @@ import { FirebaseStore } from '../services/firebase-store';
               type="button"
               (click)="store.reportFormat.set('DOCX')"
               class="px-4 py-1.5 text-xs font-semibold rounded-md cursor-pointer"
-              [class.bg-white]="store.reportFormat() === 'DOCX'"
-              [class.text-[#0F172A]]="store.reportFormat() === 'DOCX'"
-              [class.shadow-xs]="store.reportFormat() === 'DOCX'"
-              [class.text-[#475569]]="store.reportFormat() !== 'DOCX'"
+              [class.theme-segment-active]="store.reportFormat() === 'DOCX'"
+              [class.theme-segment-idle]="store.reportFormat() !== 'DOCX'"
             >
               DOCX
             </button>
@@ -62,7 +58,7 @@ import { FirebaseStore } from '../services/firebase-store';
         <button
           type="submit"
           [disabled]="store.reportExporting()"
-          class="inline-flex items-center gap-2 rounded-lg bg-[#0F6B50] hover:bg-[#0B533E] disabled:opacity-60 text-white text-sm font-semibold px-4 py-2.5 cursor-pointer whitespace-nowrap shrink-0"
+          class="inline-flex items-center gap-2 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-60 text-white text-sm font-semibold px-4 py-2.5 cursor-pointer whitespace-nowrap shrink-0"
         >
           <mat-icon>download</mat-icon>
           <span>{{ store.reportExporting() ? 'Generating...' : 'Download ' + store.reportFormat() + ' Report' }}</span>
@@ -72,10 +68,8 @@ import { FirebaseStore } from '../services/firebase-store';
       @if (store.reportStatus()) {
         <p
           class="text-sm rounded-lg px-3 py-2"
-          [class.bg-[#FEF2F2]]="store.reportError()"
-          [class.text-[#B91C1C]]="store.reportError()"
-          [class.bg-[#ECF7F3]]="!store.reportError()"
-          [class.text-[#0F6B50]]="!store.reportError()"
+          [class.alert-error]="store.reportError()"
+          [class.alert-accent]="!store.reportError()"
         >
           {{ store.reportStatus() }}
         </p>

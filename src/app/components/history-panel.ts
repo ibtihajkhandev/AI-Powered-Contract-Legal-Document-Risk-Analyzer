@@ -16,16 +16,16 @@ import type { ContractRecord } from '../../types';
   imports: [ReactiveFormsModule, MatIconModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="bg-white border border-[#E5E7EB] rounded-xl p-6 space-y-5">
+    <div class="theme-card p-6 space-y-5">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 class="text-lg font-bold text-[#0F172A]">Contract History</h2>
-          <p class="text-sm text-[#475569]">All analyzed documents saved to your Firestore account.</p>
+          <h2 class="text-lg font-bold text-[var(--text-primary)]">Contract History</h2>
+          <p class="text-sm text-[var(--text-secondary)]">All analyzed documents saved to your Firestore account.</p>
         </div>
         <button
           type="button"
           (click)="store.loadContracts()"
-          class="inline-flex items-center gap-1.5 rounded-lg border border-[#D1D5DB] bg-white hover:bg-[#F8FAFC] px-3 py-1.5 text-xs font-medium text-[#0F172A] cursor-pointer whitespace-nowrap shrink-0"
+          class="theme-btn-secondary inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium cursor-pointer whitespace-nowrap shrink-0"
         >
           <mat-icon>refresh</mat-icon>
           <span>Refresh</span>
@@ -38,18 +38,16 @@ import type { ContractRecord } from '../../types';
           [formControl]="searchControl"
           (input)="searchTerm.set(searchControl.value)"
           placeholder="Filter by filename or type..."
-          class="flex-1 min-w-[220px] rounded-lg border border-[#D1D5DB] bg-white px-3 py-2 text-sm text-[#0F172A]"
+          class="flex-1 min-w-[220px] theme-input px-3 py-2 text-sm"
         />
-        <div class="flex items-center gap-1 p-1 bg-[#F1F5F9] rounded-lg">
+        <div class="flex items-center gap-1 p-1 bg-[var(--surface-subtle)] rounded-lg">
           @for (level of levels; track level) {
             <button
               type="button"
               (click)="riskFilter.set(level)"
               class="px-3 py-1.5 text-xs font-medium rounded-md cursor-pointer whitespace-nowrap shrink-0"
-              [class.bg-white]="riskFilter() === level"
-              [class.text-[#0F172A]]="riskFilter() === level"
-              [class.shadow-xs]="riskFilter() === level"
-              [class.text-[#475569]]="riskFilter() !== level"
+              [class.theme-segment-active]="riskFilter() === level"
+              [class.theme-segment-idle]="riskFilter() !== level"
             >
               {{ level }}
             </button>
@@ -59,18 +57,18 @@ import type { ContractRecord } from '../../types';
 
       @if (store.loadingContracts()) {
         <div class="space-y-2">
-          <div class="h-10 rounded bg-[#F1F5F9] animate-pulse"></div>
-          <div class="h-10 rounded bg-[#F1F5F9] animate-pulse"></div>
+          <div class="h-10 rounded bg-[var(--surface-subtle)] animate-pulse"></div>
+          <div class="h-10 rounded bg-[var(--surface-subtle)] animate-pulse"></div>
         </div>
       } @else if (filteredContracts().length === 0) {
-        <p class="text-sm text-[#64748B] py-8 text-center">
+        <p class="text-sm text-[var(--text-muted)] py-8 text-center">
           No matching contracts found. Upload a contract in Analyze Contract to get started.
         </p>
       } @else {
         <div class="overflow-x-auto">
           <table class="w-full text-sm border-collapse">
             <thead>
-              <tr class="border-b border-[#E5E7EB] text-left text-xs font-semibold text-[#64748B]">
+              <tr class="border-b border-[var(--border)] text-left text-xs font-semibold text-[var(--text-muted)]">
                 <th class="py-2.5 pr-4">Filename</th>
                 <th class="py-2.5 pr-4">Type</th>
                 <th class="py-2.5 pr-4">Date</th>
@@ -78,16 +76,16 @@ import type { ContractRecord } from '../../types';
                 <th class="py-2.5 text-right">Actions</th>
               </tr>
             </thead>
-            <tbody class="divide-y divide-[#E5E7EB]">
+            <tbody class="divide-y divide-[var(--border)]">
               @for (doc of filteredContracts(); track doc.id) {
-                <tr class="hover:bg-[#FAFBFD]">
-                  <td class="py-3 pr-4 font-medium text-[#0F172A]">{{ doc.filename }}</td>
-                  <td class="py-3 pr-4 text-[#475569]">{{ doc.contractType }}</td>
-                  <td class="py-3 pr-4 font-mono-num text-xs text-[#64748B]">{{ doc.uploadDate }}</td>
+                <tr class="hover:bg-[var(--surface-hover)]">
+                  <td class="py-3 pr-4 font-medium text-[var(--text-primary)]">{{ doc.filename }}</td>
+                  <td class="py-3 pr-4 text-[var(--text-secondary)]">{{ doc.contractType }}</td>
+                  <td class="py-3 pr-4 font-mono-num text-xs text-[var(--text-muted)]">{{ doc.uploadDate }}</td>
                   <td class="py-3 pr-4 text-right font-mono-num font-semibold"
-                      [class.text-[#B91C1C]]="doc.riskScore >= 60"
-                      [class.text-[#B45309]]="doc.riskScore >= 30 && doc.riskScore < 60"
-                      [class.text-[#15803D]]="doc.riskScore < 30">
+                      [class.risk-high]="doc.riskScore >= 60"
+                      [class.risk-med]="doc.riskScore >= 30 && doc.riskScore < 60"
+                      [class.risk-low]="doc.riskScore < 30">
                     {{ doc.riskScore }}/100
                   </td>
                   <td class="py-3 text-right">
@@ -95,14 +93,14 @@ import type { ContractRecord } from '../../types';
                       <button
                         type="button"
                         (click)="viewContract.emit(doc)"
-                        class="text-[#0F172A] font-medium hover:text-[#0F6B50] cursor-pointer whitespace-nowrap"
+                        class="text-[var(--text-primary)] font-medium hover:text-[var(--accent-text)] cursor-pointer whitespace-nowrap"
                       >
                         View
                       </button>
                       <button
                         type="button"
                         (click)="remove(doc)"
-                        class="text-[#B91C1C] hover:underline cursor-pointer whitespace-nowrap"
+                        class="text-[var(--risk-high)] hover:underline cursor-pointer whitespace-nowrap"
                       >
                         Delete
                       </button>

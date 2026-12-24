@@ -3,6 +3,7 @@
 A full-stack web application that analyzes legal contracts (**PDF**, **DOCX**, **TXT**), identifies potential risks with severity-weighted scoring, answers natural-language questions using semantic search (**RAG**), and exports formatted **PDF** and **DOCX** reports.
 
 Built with **Angular 21**, **Express 5**, **Firebase Authentication**, **Cloud Firestore**, and **Google Gemini**.
+<img width="1364" height="536" alt="Screenshot 2026-12-24 211549" src="https://github.com/user-attachments/assets/07d2a45e-ed6d-4ec2-9537-f8e44821e34b" />
 
 ---
 
@@ -106,7 +107,7 @@ flowchart TD
 ### Step 1: Clone the repository
 
 ```bash
-git clone <your-repo-url>
+git clone https://github.com/ibtihajkhandev/AI-Powered-Contract-Legal-Document-Risk-Analyzer.git
 cd <your-repo-folder>
 ```
 
